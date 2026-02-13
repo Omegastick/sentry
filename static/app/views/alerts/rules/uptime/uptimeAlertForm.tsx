@@ -105,9 +105,10 @@ export function UptimeAlertForm({handleDelete, rule}: Props) {
   const hasRuntimeAssertions = organization.features.includes(
     'uptime-runtime-assertions'
   );
-  const hasAiAssertionSuggestions = organization.features.includes(
-    'uptime-ai-assertion-suggestions'
-  );
+  const hasAiAssertionSuggestions =
+    organization.features.includes('uptime-ai-assertion-suggestions') &&
+    organization.features.includes('gen-ai-features') &&
+    !organization.hideAiFeatures;
 
   const project =
     projects.find(p => selection.projects[0]?.toString() === p.id) ??

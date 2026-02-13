@@ -69,9 +69,10 @@ export function NewUptimeDetectorForm() {
   const hasRuntimeAssertions = organization.features.includes(
     'uptime-runtime-assertions'
   );
-  const hasAiAssertionSuggestions = organization.features.includes(
-    'uptime-ai-assertion-suggestions'
-  );
+  const hasAiAssertionSuggestions =
+    organization.features.includes('uptime-ai-assertion-suggestions') &&
+    organization.features.includes('gen-ai-features') &&
+    !organization.hideAiFeatures;
 
   return (
     <NewDetectorLayout
@@ -99,9 +100,10 @@ export function EditExistingUptimeDetectorForm({detector}: {detector: UptimeDete
   const hasRuntimeAssertions = organization.features.includes(
     'uptime-runtime-assertions'
   );
-  const hasAiAssertionSuggestions = organization.features.includes(
-    'uptime-ai-assertion-suggestions'
-  );
+  const hasAiAssertionSuggestions =
+    organization.features.includes('uptime-ai-assertion-suggestions') &&
+    organization.features.includes('gen-ai-features') &&
+    !organization.hideAiFeatures;
 
   return (
     <EditDetectorLayout
