@@ -83,7 +83,10 @@ class PreprodArtifactEndpoint(OrganizationEndpoint):
         is_rpc_authenticated = hasattr(request, "successful_authenticator") and isinstance(
             request.successful_authenticator, LaunchpadRpcSignatureAuthentication
         )
-        if not is_rpc_authenticated and project not in self.get_projects(request, organization):
+        # Use has_project_access (which respects org-level roles like owner/manager)
+        # instead of the old get_projects() approach which used has_project_membership
+        # (team-only) when no project_ids were specified.
+        if not is_rpc_authenticated and not request.access.has_project_access(project):
             raise HeadPreprodArtifactResourceDoesNotExist
 
         # If project_id_or_slug is provided, validate it matches the artifact's project

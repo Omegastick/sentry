@@ -33,6 +33,10 @@ class PreprodArtifactEndpointTest(APITestCase):
         assert response.status_code == 404
 
     def test_user_without_project_access_returns_404(self):
+        # Disable open membership so users without team membership truly lack project access
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+
         other_user = self.create_user()
         self.create_member(user=other_user, organization=self.organization)
         self.login_as(other_user)
