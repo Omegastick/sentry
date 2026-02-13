@@ -80,7 +80,6 @@ class PreprodSizeAnalysisDetectorHandler(BaseDetectorHandler[PacketT, Evaluation
     def _evaluate_impl_impl(
         self, data_packet: DataPacket[PacketT]
     ) -> PreprodEvaluationResult | None:
-
         id = uuid4().hex
         event_id = uuid4().hex
         fingerprint = [uuid4().hex]
