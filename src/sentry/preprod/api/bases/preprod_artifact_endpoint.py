@@ -9,6 +9,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationEventPermission
+from sentry.auth.staff import is_active_staff
 from sentry.constants import ObjectStatus
 from sentry.models.project import Project
 from sentry.preprod.authentication import LaunchpadRpcSignatureAuthentication
@@ -86,7 +87,13 @@ class PreprodArtifactEndpoint(OrganizationEndpoint):
         # Use has_project_access (which respects org-level roles like owner/manager)
         # instead of the old get_projects() approach which used has_project_membership
         # (team-only) when no project_ids were specified.
-        if not is_rpc_authenticated and not request.access.has_project_access(project):
+        # Staff are also exempt since subclass endpoints (e.g. download) may use
+        # StaffPermission which bypasses the normal org-scoped access setup.
+        if (
+            not is_rpc_authenticated
+            and not is_active_staff(request)
+            and not request.access.has_project_access(project)
+        ):
             raise HeadPreprodArtifactResourceDoesNotExist
 
         # If project_id_or_slug is provided, validate it matches the artifact's project

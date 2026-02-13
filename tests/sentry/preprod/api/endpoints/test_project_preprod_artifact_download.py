@@ -1,4 +1,5 @@
 from io import BytesIO
+from unittest.mock import patch
 
 from django.test import override_settings
 
@@ -190,3 +191,23 @@ class ProjectPreprodArtifactDownloadEndpointTest(TestCase):
         response = self.client.get(url, HTTP_RANGE="invalid-range-header", **headers)
 
         assert response.status_code == 416
+
+    def test_staff_can_download_artifact(self) -> None:
+        staff_user = self.create_user(is_staff=True)
+        self.login_as(staff_user)
+
+        url = f"/api/0/internal/{self.organization.slug}/{self.project.slug}/files/preprodartifacts/{self.preprod_artifact.id}/"
+
+        with (
+            patch("sentry.api.permissions.is_active_staff", return_value=True),
+            patch(
+                "sentry.preprod.api.bases.preprod_artifact_endpoint.is_active_staff",
+                return_value=True,
+            ),
+        ):
+            response = self.client.get(url)
+
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/octet-stream"
+
+        close_streaming_response(response)
