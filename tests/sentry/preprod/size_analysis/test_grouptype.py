@@ -123,7 +123,6 @@ class SizeAnalysisDataSourceValidatorTest(TestCase):
         assert subscription.project == self.project
 
     def test_create_subscription_empty_config(self):
-
         data = {}
         validator = SizeAnalysisDataSourceValidator(data=data, context=self.context)
         assert validator.is_valid(), validator.errors
