@@ -10,7 +10,6 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
 import LoadingIndicator from 'sentry/components/loadingIndicator';
 import {IconClose, IconSeer} from 'sentry/icons';
 import {t, tct} from 'sentry/locale';
@@ -137,18 +136,11 @@ export function AssertionSuggestionsButton({
       const {suggestions: responseSuggestions} = response;
       if (responseSuggestions && responseSuggestions.length > 0) {
         setSuggestions(responseSuggestions);
-        addSuccessMessage(
-          tct('Generated [count] assertion suggestions', {
-            count: responseSuggestions.length,
-          })
-        );
       } else {
-        addErrorMessage(t('No suggestions could be generated for this response'));
         setIsPanelOpen(false);
       }
     },
     onError: () => {
-      addErrorMessage(t('Failed to generate assertion suggestions'));
       setIsPanelOpen(false);
     },
   });
@@ -176,7 +168,6 @@ export function AssertionSuggestionsButton({
       currentAssertionRef.current = newAssertion;
 
       onApplySuggestion(newAssertion);
-      addSuccessMessage(t('Assertion added'));
     },
     [onApplySuggestion]
   );
@@ -205,11 +196,6 @@ export function AssertionSuggestionsButton({
 
     onApplySuggestion(newAssertion);
     setIsPanelOpen(false);
-    addSuccessMessage(
-      tct('Added [count] assertions', {
-        count: suggestions.length,
-      })
-    );
   }, [suggestions, onApplySuggestion]);
 
   const handleClick = useCallback(() => {
