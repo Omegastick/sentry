@@ -8,15 +8,16 @@ from django.db import router, transaction
 from django.utils import timezone
 
 from sentry import features
-from sentry.issues.producer import PayloadType, produce_occurrence_to_kafka
 from sentry.models.files.file import File
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodArtifactSizeComparison,
     PreprodArtifactSizeMetrics,
+    SizeAnalysisSubscription,
 )
 from sentry.preprod.size_analysis.compare import compare_size_analysis
 from sentry.preprod.size_analysis.models import ComparisonResults, SizeAnalysisResults
+from sentry.preprod.size_analysis.types import DATA_SOURCE_SIZE_ANALYSIS
 from sentry.preprod.size_analysis.utils import build_size_metrics_map, can_compare_size_metrics
 from sentry.preprod.vcs.status_checks.size.tasks import create_preprod_status_check_task
 from sentry.silo.base import SiloMode
@@ -24,8 +25,8 @@ from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import preprod_tasks
 from sentry.utils import metrics
 from sentry.utils.json import dumps_htmlsafe
-
-from .issues import diff_to_occurrence
+from sentry.workflow_engine.models import DataPacket
+from sentry.workflow_engine.processors.data_packet import process_data_packet
 
 logger = logging.getLogger(__name__)
 
@@ -553,37 +554,40 @@ def _maybe_emit_issues(
         )
         return
 
-    # TODO(EME-80): Make threshold configurable:
-    arbitrary_threshold = 100 * 1024
+    subscriptions = SizeAnalysisSubscription.objects.filter(project=project)
+    if not subscriptions:
+        logger.info(
+            "preprod.size_analysis.no_subscription",
+            extra={"project_id": project.id},
+        )
+        return
+
     diff = comparison_results.size_metric_diff_item
-    download_delta = diff.head_download_size - diff.base_download_size
-    install_delta = diff.head_install_size - diff.base_install_size
+    size_data: dict[str, Any] = {
+        "head_install_size": diff.head_install_size,
+        "head_download_size": diff.head_download_size,
+        "base_install_size": diff.base_install_size,
+        "base_download_size": diff.base_download_size,
+        "install_size_delta": diff.head_install_size - diff.base_install_size,
+        "download_size_delta": diff.head_download_size - diff.base_download_size,
+    }
 
-    issue_count = 0
-
-    if download_delta >= arbitrary_threshold:
-        occurrence, event_data = diff_to_occurrence("download", diff, head_metric, base_metric)
-        produce_occurrence_to_kafka(
-            payload_type=PayloadType.OCCURRENCE,
-            occurrence=occurrence,
-            event_data=event_data,
+    for subscription in subscriptions:
+        logger.info(
+            "preprod.size_analysis.process_data_packet.starting",
+            extra={
+                "subscription_id": subscription.id,
+                "project_id": project.id,
+            },
         )
-        issue_count += 1
-
-    if install_delta >= arbitrary_threshold:
-        occurrence, event_data = diff_to_occurrence("install", diff, head_metric, base_metric)
-        produce_occurrence_to_kafka(
-            payload_type=PayloadType.OCCURRENCE,
-            occurrence=occurrence,
-            event_data=event_data,
+        data_packet: DataPacket[dict[str, Any]] = DataPacket(
+            source_id=str(subscription.id), packet=size_data
         )
-        issue_count += 1
-
-    logger.info(
-        "preprod.size_analysis.compare.issues",
-        extra={
-            "project_id": project_id,
-            "organization_id": organization_id,
-            "issue_count": issue_count,
-        },
-    )
+        results = process_data_packet(data_packet, DATA_SOURCE_SIZE_ANALYSIS)
+        logger.info(
+            "preprod.size_analysis.process_data_packet.completed",
+            extra={
+                "subscription_id": subscription.id,
+                "detector_count": len(results),
+            },
+        )
