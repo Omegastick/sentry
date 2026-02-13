@@ -10,6 +10,7 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {Heading, Text} from '@sentry/scraps/text';
 
+import {addErrorMessage} from 'sentry/actionCreators/indicator';
 import LoadingIndicator from 'sentry/components/loadingIndicator';
 import {IconClose, IconSeer} from 'sentry/icons';
 import {t, tct} from 'sentry/locale';
@@ -141,6 +142,7 @@ export function AssertionSuggestionsButton({
       }
     },
     onError: () => {
+      addErrorMessage(t('Failed to generate assertion suggestions'));
       setIsPanelOpen(false);
     },
   });
