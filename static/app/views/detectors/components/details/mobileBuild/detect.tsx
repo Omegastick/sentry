@@ -11,7 +11,10 @@ import {
   DETECTOR_PRIORITY_LEVEL_TO_PRIORITY_LEVEL,
   DetectorPriorityLevel,
 } from 'sentry/types/workflowEngine/dataConditions';
-import type {MetricCondition, PreprodDetector} from 'sentry/types/workflowEngine/detectors';
+import type {
+  MetricCondition,
+  PreprodDetector,
+} from 'sentry/types/workflowEngine/detectors';
 import {PriorityDot} from 'sentry/views/detectors/components/priorityDot';
 import {
   getDisplayUnit,

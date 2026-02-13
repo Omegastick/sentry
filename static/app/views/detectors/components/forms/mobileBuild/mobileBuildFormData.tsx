@@ -159,9 +159,15 @@ export function preprodSavedDetectorToFormData(
   const dataSource = detector.dataSources?.[0];
   const conditions = detector.conditionGroup?.conditions || [];
 
-  const highCondition = conditions.find(c => c.conditionResult === DetectorPriorityLevel.HIGH);
-  const mediumCondition = conditions.find(c => c.conditionResult === DetectorPriorityLevel.MEDIUM);
-  const lowCondition = conditions.find(c => c.conditionResult === DetectorPriorityLevel.LOW);
+  const highCondition = conditions.find(
+    c => c.conditionResult === DetectorPriorityLevel.HIGH
+  );
+  const mediumCondition = conditions.find(
+    c => c.conditionResult === DetectorPriorityLevel.MEDIUM
+  );
+  const lowCondition = conditions.find(
+    c => c.conditionResult === DetectorPriorityLevel.LOW
+  );
 
   const highThreshold = String(bytesToMb(String(highCondition?.comparison ?? '')));
   const mediumThreshold = String(bytesToMb(String(mediumCondition?.comparison ?? '')));

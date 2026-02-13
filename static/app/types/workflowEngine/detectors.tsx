@@ -270,8 +270,7 @@ export interface CronDetectorUpdatePayload extends BaseDetectorUpdatePayload {
   type: 'monitor_check_in_failure';
 }
 
-interface UpdatePreprodDataSourcePayload {
-}
+interface UpdatePreprodDataSourcePayload {}
 
 export interface PreprodDetectorUpdatePayload extends BaseDetectorUpdatePayload {
   conditionGroup: UpdateConditionGroupPayload;

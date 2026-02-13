@@ -46,7 +46,10 @@ export function DetectorTypeForm() {
 
 type SelectableDetectorType = Extract<
   DetectorType,
-  'metric_issue' | 'monitor_check_in_failure' | 'uptime_domain_failure' | 'preprod_size_analysis'
+  | 'metric_issue'
+  | 'monitor_check_in_failure'
+  | 'uptime_domain_failure'
+  | 'preprod_size_analysis'
 >;
 
 const ALLOWED_DETECTOR_TYPES = [
