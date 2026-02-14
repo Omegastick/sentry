@@ -25,7 +25,7 @@ describe('AssertionSuggestionsButton', () => {
   const mockCloseDrawer = jest.fn();
 
   const defaultProps = {
-    currentAssertion: null,
+    getCurrentAssertion: () => null,
     getFormData: () => ({
       url: 'https://example.com/api/health',
       timeoutMs: 5000,

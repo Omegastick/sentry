@@ -1,13 +1,11 @@
-import {useEffect} from 'react';
 import styled from '@emotion/styled';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading} from '@sentry/scraps/text';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
-import useDrawer from 'sentry/components/globalDrawer';
 import {DrawerBody, DrawerHeader} from 'sentry/components/globalDrawer/components';
+import LoadingError from 'sentry/components/loadingError';
 import {IconSeer} from 'sentry/icons';
 import {t} from 'sentry/locale';
 import {useApiQuery} from 'sentry/utils/queryClient';
@@ -40,9 +38,8 @@ export function AssertionSuggestionsDrawerContent({
   onApply,
 }: AssertionSuggestionsDrawerContentProps) {
   const organization = useOrganization();
-  const {closeDrawer} = useDrawer();
 
-  const {data, isPending, isError} = useApiQuery<AssertionSuggestionsResponse>(
+  const {data, isPending, isError, refetch} = useApiQuery<AssertionSuggestionsResponse>(
     [
       `/organizations/${organization.slug}/uptime-assertion-suggestions/`,
       {
@@ -56,23 +53,9 @@ export function AssertionSuggestionsDrawerContent({
     }
   );
 
-  // Close drawer when the query resolves with no suggestions
-  useEffect(() => {
-    if (data && (!data.suggestions || data.suggestions.length === 0)) {
-      closeDrawer();
-    }
-  }, [data, closeDrawer]);
-
-  // Close drawer and show error toast on failure
-  useEffect(() => {
-    if (isError) {
-      addErrorMessage(t('Failed to generate assertion suggestions'));
-      closeDrawer();
-    }
-  }, [isError, closeDrawer]);
-
   const suggestions = data?.suggestions ?? null;
   const isLoading = isPending;
+  const hasEmptyResults = data && (!suggestions || suggestions.length === 0);
 
   return (
     <div>
@@ -93,6 +76,25 @@ export function AssertionSuggestionsDrawerContent({
         </Alert.Container>
 
         {isLoading && <AssertionSuggestionCardPlaceholder />}
+
+        {isError && (
+          <LoadingError
+            message={t(
+              'Failed to generate assertion suggestions. The AI service may be temporarily unavailable.'
+            )}
+            onRetry={refetch}
+          />
+        )}
+
+        {hasEmptyResults && (
+          <Alert.Container>
+            <Alert variant="warning">
+              {t(
+                'No suggestions were generated for this endpoint. Try a different URL or check that the endpoint returns a valid response.'
+              )}
+            </Alert>
+          </Alert.Container>
+        )}
 
         {suggestions && suggestions.length > 0 && (
           <Stack gap="md">

@@ -36,7 +36,8 @@ export function ConnectedAssertionSuggestionsButton({
     };
   };
 
-  const currentAssertion = (form?.getTransformedData()?.assertion as Assertion) ?? null;
+  const getCurrentAssertion = (): Assertion | null =>
+    (formRef.current?.getTransformedData()?.assertion as Assertion) ?? null;
 
   const handleApplySuggestion = (newAssertion: Assertion) => {
     formRef.current?.setValue('assertion', newAssertion as any);
@@ -45,7 +46,7 @@ export function ConnectedAssertionSuggestionsButton({
   return (
     <AssertionSuggestionsButton
       getFormData={getFormData}
-      currentAssertion={currentAssertion}
+      getCurrentAssertion={getCurrentAssertion}
       onApplySuggestion={handleApplySuggestion}
       size={size}
     />

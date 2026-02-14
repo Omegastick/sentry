@@ -2,7 +2,6 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import * as indicators from 'sentry/actionCreators/indicator';
 import {AssertionSuggestionsDrawerContent} from 'sentry/views/alerts/rules/uptime/assertionSuggestionsDrawerContent';
 import type {PreviewCheckPayload} from 'sentry/views/alerts/rules/uptime/types';
 
@@ -62,7 +61,6 @@ describe('AssertionSuggestionsDrawerContent', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
-    jest.spyOn(indicators, 'addErrorMessage');
   });
 
   it('shows skeleton placeholders while loading', () => {
@@ -104,7 +102,7 @@ describe('AssertionSuggestionsDrawerContent', () => {
     expect(screen.getAllByRole('button', {name: 'Apply'})).toHaveLength(2);
   });
 
-  it('shows error message on fetch failure', async () => {
+  it('shows error message inline on fetch failure', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/uptime-assertion-suggestions/`,
       method: 'POST',
@@ -117,11 +115,9 @@ describe('AssertionSuggestionsDrawerContent', () => {
       {organization}
     );
 
-    await waitFor(() => {
-      expect(indicators.addErrorMessage).toHaveBeenCalledWith(
-        'Failed to generate assertion suggestions'
-      );
-    });
+    expect(
+      await screen.findByText(/Failed to generate assertion suggestions/)
+    ).toBeInTheDocument();
   });
 
   it('renders drawer header with title', async () => {

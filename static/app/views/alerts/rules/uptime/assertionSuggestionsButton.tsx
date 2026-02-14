@@ -1,4 +1,4 @@
-import {useCallback, useRef} from 'react';
+import {useCallback} from 'react';
 
 import {Button, type ButtonProps} from '@sentry/scraps/button';
 
@@ -33,9 +33,9 @@ function addIdToOp(op: Op): Op {
 
 interface AssertionSuggestionsButtonProps {
   /**
-   * Current assertion value from the form
+   * Returns the current assertion value from the form at call time.
    */
-  currentAssertion: Assertion | null;
+  getCurrentAssertion: () => Assertion | null;
   /**
    * Callback to get the current form data for the test request.
    */
@@ -62,21 +62,18 @@ interface AssertionSuggestionsButtonProps {
  */
 export function AssertionSuggestionsButton({
   getFormData,
-  currentAssertion,
+  getCurrentAssertion,
   onApplySuggestion,
   size,
 }: AssertionSuggestionsButtonProps) {
   const {openDrawer, isDrawerOpen} = useDrawer();
 
-  // Use a ref to track the latest assertion value, since form model changes
-  // may not trigger a re-render of this component.
-  const currentAssertionRef = useRef(currentAssertion);
-  currentAssertionRef.current = currentAssertion;
-
   const handleApplySuggestion = useCallback(
     (suggestion: AssertionSuggestion) => {
       const newOp = addIdToOp(suggestion.assertion_json);
-      const current = currentAssertionRef.current;
+      // Read the current assertion at apply time so we always merge with
+      // the latest form state, preserving any existing assertions.
+      const current = getCurrentAssertion();
 
       const newRoot: AndOp = current?.root
         ? {
@@ -89,15 +86,9 @@ export function AssertionSuggestionsButton({
             children: [newOp],
           };
 
-      const newAssertion: Assertion = {root: newRoot};
-
-      // Update the ref immediately so subsequent applies build on top of
-      // each other, even if the parent hasn't re-rendered yet.
-      currentAssertionRef.current = newAssertion;
-
-      onApplySuggestion(newAssertion);
+      onApplySuggestion({root: newRoot});
     },
-    [onApplySuggestion]
+    [getCurrentAssertion, onApplySuggestion]
   );
 
   const handleClick = useCallback(() => {

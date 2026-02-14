@@ -256,7 +256,9 @@ export function UptimeAlertForm({handleDelete, rule}: Props) {
                   timeoutMs: data.timeoutMs ?? DEFAULT_TIMEOUT_MS,
                 };
               }}
-              currentAssertion={formModel.getValue<Assertion | null>('assertion')}
+              getCurrentAssertion={() =>
+                formModel.getValue<Assertion | null>('assertion')
+              }
               onApplySuggestion={newAssertion => {
                 // Cast to any to satisfy FormModel's FieldValue type
                 formModel.setValue('assertion', newAssertion as any);
