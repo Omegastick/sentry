@@ -1,4 +1,4 @@
-import {useCallback, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef} from 'react';
 import styled from '@emotion/styled';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -88,9 +88,7 @@ export function AssertionSuggestionsButton({
   onApplySuggestion,
   size,
 }: AssertionSuggestionsButtonProps) {
-  const organization = useOrganization();
-  const {openDrawer, isDrawerOpen, closeDrawer} = useDrawer();
-  const [suggestions, setSuggestions] = useState<AssertionSuggestion[] | null>(null);
+  const {openDrawer, isDrawerOpen} = useDrawer();
 
   // Use a ref to track the latest assertion value, since form model changes
   // may not trigger a re-render of this component.
@@ -124,74 +122,35 @@ export function AssertionSuggestionsButton({
     [onApplySuggestion]
   );
 
-  const {mutate: generateSuggestions, isPending} = useMutation<
-    AssertionSuggestionsResponse,
-    RequestError,
-    PreviewCheckPayload
-  >({
-    mutationFn: (payload: PreviewCheckPayload) =>
-      fetchMutation<AssertionSuggestionsResponse>({
-        url: `/organizations/${organization.slug}/uptime-assertion-suggestions/`,
-        method: 'POST',
-        data: {...payload},
-      }),
-    onSuccess: response => {
-      const {suggestions: responseSuggestions} = response;
-      if (responseSuggestions && responseSuggestions.length > 0) {
-        setSuggestions(responseSuggestions);
-      } else {
-        closeDrawer();
-      }
-    },
-    onError: () => {
-      addErrorMessage(t('Failed to generate assertion suggestions'));
-      closeDrawer();
-    },
-  });
-
-  const openSuggestionsDrawer = useCallback(
-    (currentSuggestions: AssertionSuggestion[] | null) => {
-      openDrawer(
-        () => (
-          <SuggestionsDrawerContent
-            suggestions={currentSuggestions}
-            isPending={isPending}
-            onApply={handleApplySuggestion}
-          />
-        ),
-        {ariaLabel: t('AI Assertion Suggestions')}
-      );
-    },
-    [openDrawer, isPending, handleApplySuggestion]
-  );
-
   const handleClick = useCallback(() => {
-    if (suggestions && suggestions.length > 0) {
-      openSuggestionsDrawer(suggestions);
-    } else {
-      const formData = getFormData();
+    const formData = getFormData();
 
-      if (!formData.url) {
-        addErrorMessage(t('Please enter a URL first'));
-        return;
-      }
-
-      openSuggestionsDrawer(null);
-      generateSuggestions({
-        url: formData.url,
-        timeoutMs: formData.timeoutMs,
-        method: formData.method,
-        headers: formData.headers,
-        body: formData.body,
-      });
+    if (!formData.url) {
+      addErrorMessage(t('Please enter a URL first'));
+      return;
     }
-  }, [suggestions, getFormData, generateSuggestions, openSuggestionsDrawer]);
+
+    openDrawer(
+      () => (
+        <SuggestionsDrawerContent
+          payload={{
+            url: formData.url!,
+            timeoutMs: formData.timeoutMs,
+            method: formData.method,
+            headers: formData.headers,
+            body: formData.body,
+          }}
+          onApply={handleApplySuggestion}
+        />
+      ),
+      {ariaLabel: t('AI Assertion Suggestions')}
+    );
+  }, [getFormData, openDrawer, handleApplySuggestion]);
 
   return (
     <Button
       onClick={handleClick}
-      busy={isPending}
-      disabled={isPending || isDrawerOpen}
+      disabled={isDrawerOpen}
       size={size}
       icon={<IconSeer />}
       aria-label={t('Use AI to suggest assertions based on response')}
@@ -202,16 +161,53 @@ export function AssertionSuggestionsButton({
 }
 
 interface SuggestionsDrawerContentProps {
-  isPending: boolean;
   onApply: (suggestion: AssertionSuggestion) => void;
-  suggestions: AssertionSuggestion[] | null;
+  payload: PreviewCheckPayload;
 }
 
-function SuggestionsDrawerContent({
-  suggestions,
-  isPending,
-  onApply,
-}: SuggestionsDrawerContentProps) {
+/**
+ * Drawer content that owns its own data fetching lifecycle.
+ * Rendered inside GlobalDrawer's context so DrawerHeader/DrawerBody
+ * work correctly and state updates cause re-renders.
+ */
+function SuggestionsDrawerContent({payload, onApply}: SuggestionsDrawerContentProps) {
+  const organization = useOrganization();
+  const {closeDrawer} = useDrawer();
+
+  const {mutate, data, isPending, isIdle} = useMutation<
+    AssertionSuggestionsResponse,
+    RequestError,
+    PreviewCheckPayload
+  >({
+    mutationFn: (p: PreviewCheckPayload) =>
+      fetchMutation<AssertionSuggestionsResponse>({
+        url: `/organizations/${organization.slug}/uptime-assertion-suggestions/`,
+        method: 'POST',
+        data: {...p},
+      }),
+    onSuccess: response => {
+      if (!response.suggestions || response.suggestions.length === 0) {
+        closeDrawer();
+      }
+    },
+    onError: () => {
+      addErrorMessage(t('Failed to generate assertion suggestions'));
+      closeDrawer();
+    },
+  });
+
+  // Fire the mutation once on mount
+  const hasFired = useRef(false);
+  useEffect(() => {
+    if (!hasFired.current) {
+      hasFired.current = true;
+      mutate(payload);
+    }
+  }, [mutate, payload]);
+
+  const suggestions = data?.suggestions ?? null;
+  const isLoading = isIdle || isPending;
+
   return (
     <div>
       <DrawerHeader>
@@ -230,7 +226,7 @@ function SuggestionsDrawerContent({
           </Alert>
         </Alert.Container>
 
-        {isPending && (
+        {isLoading && (
           <Stack gap="md">
             {[1, 2, 3].map(i => (
               <Placeholder key={i} height="80px" />
