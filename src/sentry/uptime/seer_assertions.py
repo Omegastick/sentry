@@ -104,12 +104,18 @@ Check HTTP response headers.
 1. Always suggest a status_code assertion checking for the observed status code
 2. For JSON bodies, STRONGLY PREFER value equality checks ("equals") over existence checks ("always"). \
 If a field has a concrete value like a string or number, assert on that value.
-3. Use existence checks ("always") only for fields whose values are expected to change between requests \
+3. Use existence checks ("always") for fields whose values are expected to change between requests \
 (timestamps, request IDs, etc.) but whose presence is important
-4. For numeric fields, consider whether equality or a threshold (greater_than/less_than) is more appropriate
-5. Only suggest header assertions for headers meaningful for monitoring (content-type, cache-control, etc.)
-6. Use standard JSONPath syntax: $.field, $.nested.field, $[0].field, $.array[*].field
-7. Suggest 3-6 practical assertions total, prioritizing value checks over existence checks"""
+4. For boolean fields (true/false), use existence checks ("always") since the assertion system \
+compares values as strings and cannot match JSON booleans directly
+5. For numeric fields, consider whether equality or a threshold (greater_than/less_than) is more appropriate
+6. Only suggest header assertions for headers meaningful for monitoring (content-type, cache-control, etc.)
+7. Use standard JSONPath syntax: $.field, $.nested.field, $[0].field, $.array[*].field
+8. Suggest 3-6 practical assertions total, prioritizing value checks over existence checks
+9. The confidence score (0.0-1.0) should represent the likelihood that this assertion will remain \
+true across repeated checks of the same URL without producing false positives. Score higher for \
+assertions checking stable values (status codes, constant fields) and lower for assertions on \
+values that may change between requests (timestamps, random IDs)."""
 
 
 # Pydantic models for Seer artifact schema
@@ -211,8 +217,9 @@ def suggestion_to_assertion_json(suggestion: SuggestedAssertion) -> dict[str, An
             "operator": {"cmp": cmp},
         }
     elif suggestion.assertion_type == "json_path":
-        # "always" means existence check — no value comparison needed
-        if cmp == "always":
+        # Boolean values can't be compared as strings by the uptime checker,
+        # so fall back to an existence check for boolean fields.
+        if cmp == "always" or suggestion.expected_value.lower() in ("true", "false"):
             return {
                 "op": "json_path",
                 "value": suggestion.json_path or "$",
