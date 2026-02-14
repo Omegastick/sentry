@@ -53,45 +53,6 @@ function getConfidenceBadgeVariant(confidence: number): 'success' | 'warning' | 
   return 'danger';
 }
 
-// ---------------------------------------------------------------------------
-// Module-level ref to pass context from button → drawer content.
-// The drawer content component reads from this on mount rather than
-// receiving props (which would be stale due to openDrawer's closure).
-// ---------------------------------------------------------------------------
-const drawerContext: {
-  onApply: ((suggestion: AssertionSuggestion) => void) | null;
-  payload: PreviewCheckPayload | null;
-} = {
-  payload: null,
-  onApply: null,
-};
-
-// ---------------------------------------------------------------------------
-// Hook: useAssertionSuggestionsDrawer
-// ---------------------------------------------------------------------------
-
-function useAssertionSuggestionsDrawer() {
-  const {openDrawer} = useDrawer();
-
-  return useCallback(
-    (
-      payload: PreviewCheckPayload,
-      onApply: (suggestion: AssertionSuggestion) => void
-    ) => {
-      drawerContext.payload = payload;
-      drawerContext.onApply = onApply;
-      openDrawer(() => <SuggestionsDrawerContent />, {
-        ariaLabel: t('AI Assertion Suggestions'),
-      });
-    },
-    [openDrawer]
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Button component
-// ---------------------------------------------------------------------------
-
 interface AssertionSuggestionsButtonProps {
   /**
    * Current assertion value from the form
@@ -127,8 +88,7 @@ export function AssertionSuggestionsButton({
   onApplySuggestion,
   size,
 }: AssertionSuggestionsButtonProps) {
-  const {isDrawerOpen} = useDrawer();
-  const openSuggestionsDrawer = useAssertionSuggestionsDrawer();
+  const {openDrawer, isDrawerOpen} = useDrawer();
 
   // Use a ref to track the latest assertion value, since form model changes
   // may not trigger a re-render of this component.
@@ -170,17 +130,22 @@ export function AssertionSuggestionsButton({
       return;
     }
 
-    openSuggestionsDrawer(
-      {
-        url: formData.url,
-        timeoutMs: formData.timeoutMs,
-        method: formData.method,
-        headers: formData.headers,
-        body: formData.body,
-      },
-      handleApplySuggestion
+    openDrawer(
+      () => (
+        <SuggestionsDrawerContent
+          payload={{
+            url: formData.url,
+            timeoutMs: formData.timeoutMs,
+            method: formData.method,
+            headers: formData.headers,
+            body: formData.body,
+          }}
+          onApply={handleApplySuggestion}
+        />
+      ),
+      {ariaLabel: t('AI Assertion Suggestions')}
     );
-  }, [getFormData, openSuggestionsDrawer, handleApplySuggestion]);
+  }, [getFormData, openDrawer, handleApplySuggestion]);
 
   return (
     <Button
@@ -196,25 +161,22 @@ export function AssertionSuggestionsButton({
 }
 
 // ---------------------------------------------------------------------------
-// Drawer content (self-contained — no props, reads from drawerContext)
+// Drawer content
 // ---------------------------------------------------------------------------
+
+interface SuggestionsDrawerContentProps {
+  onApply: (suggestion: AssertionSuggestion) => void;
+  payload: PreviewCheckPayload;
+}
 
 /**
  * Drawer content that owns its own data fetching lifecycle.
- * Rendered inside GlobalDrawer's context so DrawerHeader/DrawerBody
- * work correctly and state updates cause re-renders.
- *
- * Reads initial payload and callback from the module-level drawerContext,
- * following the same pattern as feedbackOnboarding/sidebar.tsx where
- * DrawerContent receives no props and reads from stores/hooks.
+ * Rendered inside GlobalDrawer so DrawerHeader/DrawerBody work correctly
+ * and mutation state updates cause re-renders.
  */
-function SuggestionsDrawerContent() {
+function SuggestionsDrawerContent({payload, onApply}: SuggestionsDrawerContentProps) {
   const organization = useOrganization();
   const {closeDrawer} = useDrawer();
-
-  // Read from module-level context once on mount
-  const payloadRef = useRef(drawerContext.payload!);
-  const onApplyRef = useRef(drawerContext.onApply!);
 
   const {mutate, data, isPending, isIdle} = useMutation<
     AssertionSuggestionsResponse,
@@ -243,9 +205,9 @@ function SuggestionsDrawerContent() {
   useEffect(() => {
     if (!hasFired.current) {
       hasFired.current = true;
-      mutate(payloadRef.current);
+      mutate(payload);
     }
-  }, [mutate]);
+  }, [mutate, payload]);
 
   const suggestions = data?.suggestions ?? null;
   const isLoading = isIdle || isPending;
@@ -282,7 +244,7 @@ function SuggestionsDrawerContent() {
               <SuggestionCard
                 key={index}
                 suggestion={suggestion}
-                onApply={() => onApplyRef.current(suggestion)}
+                onApply={() => onApply(suggestion)}
               />
             ))}
           </Stack>
