@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect} from 'react';
 import styled from '@emotion/styled';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -10,8 +10,7 @@ import useDrawer from 'sentry/components/globalDrawer';
 import {DrawerBody, DrawerHeader} from 'sentry/components/globalDrawer/components';
 import {IconSeer} from 'sentry/icons';
 import {t} from 'sentry/locale';
-import {fetchMutation, useMutation} from 'sentry/utils/queryClient';
-import type RequestError from 'sentry/utils/requestError/requestError';
+import {useApiQuery} from 'sentry/utils/queryClient';
 import useOrganization from 'sentry/utils/useOrganization';
 import {
   AssertionSuggestionCard,
@@ -30,8 +29,11 @@ interface AssertionSuggestionsDrawerContentProps {
 
 /**
  * Drawer content that owns its own data fetching lifecycle.
- * Rendered inside GlobalDrawer so DrawerHeader/DrawerBody work correctly
- * and mutation state updates cause re-renders.
+ * Rendered inside GlobalDrawer so DrawerHeader/DrawerBody work correctly.
+ *
+ * Uses useApiQuery with the payload as part of the cache key so that
+ * re-opening the drawer for the same URL / method / headers / body
+ * returns cached results instantly without a redundant API call.
  */
 export function AssertionSuggestionsDrawerContent({
   payload,
@@ -40,39 +42,37 @@ export function AssertionSuggestionsDrawerContent({
   const organization = useOrganization();
   const {closeDrawer} = useDrawer();
 
-  const {mutate, data, isPending, isIdle} = useMutation<
-    AssertionSuggestionsResponse,
-    RequestError,
-    PreviewCheckPayload
-  >({
-    mutationFn: (p: PreviewCheckPayload) =>
-      fetchMutation<AssertionSuggestionsResponse>({
-        url: `/organizations/${organization.slug}/uptime-assertion-suggestions/`,
+  const {data, isPending, isError} = useApiQuery<AssertionSuggestionsResponse>(
+    [
+      `/organizations/${organization.slug}/uptime-assertion-suggestions/`,
+      {
         method: 'POST',
-        data: {...p},
-      }),
-    onSuccess: response => {
-      if (!response.suggestions || response.suggestions.length === 0) {
-        closeDrawer();
-      }
-    },
-    onError: () => {
+        data: {...payload},
+      },
+    ],
+    {
+      staleTime: 5 * 60 * 1000,
+      retry: false,
+    }
+  );
+
+  // Close drawer when the query resolves with no suggestions
+  useEffect(() => {
+    if (data && (!data.suggestions || data.suggestions.length === 0)) {
+      closeDrawer();
+    }
+  }, [data, closeDrawer]);
+
+  // Close drawer and show error toast on failure
+  useEffect(() => {
+    if (isError) {
       addErrorMessage(t('Failed to generate assertion suggestions'));
       closeDrawer();
-    },
-  });
-
-  // Fire the mutation once on mount
-  const hasFired = useRef(false);
-  useEffect(() => {
-    if (!hasFired.current) {
-      hasFired.current = true;
-      mutate(payload);
     }
-  }, [mutate, payload]);
+  }, [isError, closeDrawer]);
 
   const suggestions = data?.suggestions ?? null;
-  const isLoading = isIdle || isPending;
+  const isLoading = isPending;
 
   return (
     <div>
