@@ -8,13 +8,15 @@ import {Heading} from '@sentry/scraps/text';
 import {addErrorMessage} from 'sentry/actionCreators/indicator';
 import useDrawer from 'sentry/components/globalDrawer';
 import {DrawerBody, DrawerHeader} from 'sentry/components/globalDrawer/components';
-import Placeholder from 'sentry/components/placeholder';
 import {IconSeer} from 'sentry/icons';
 import {t} from 'sentry/locale';
 import {fetchMutation, useMutation} from 'sentry/utils/queryClient';
 import type RequestError from 'sentry/utils/requestError/requestError';
 import useOrganization from 'sentry/utils/useOrganization';
-import {AssertionSuggestionCard} from 'sentry/views/alerts/rules/uptime/assertionSuggestionCard';
+import {
+  AssertionSuggestionCard,
+  AssertionSuggestionCardPlaceholder,
+} from 'sentry/views/alerts/rules/uptime/assertionSuggestionCard';
 import type {
   AssertionSuggestion,
   AssertionSuggestionsResponse,
@@ -90,13 +92,7 @@ export function AssertionSuggestionsDrawerContent({
           </Alert>
         </Alert.Container>
 
-        {isLoading && (
-          <Stack gap="md">
-            {[1, 2, 3].map(i => (
-              <Placeholder key={i} height="80px" />
-            ))}
-          </Stack>
-        )}
+        {isLoading && <AssertionSuggestionCardPlaceholder />}
 
         {suggestions && suggestions.length > 0 && (
           <Stack gap="md">

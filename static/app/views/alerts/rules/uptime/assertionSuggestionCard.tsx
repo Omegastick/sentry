@@ -4,6 +4,7 @@ import {Flex, Stack, Surface} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import Placeholder from 'sentry/components/placeholder';
 import {t, tct} from 'sentry/locale';
 import type {AssertionSuggestion} from 'sentry/views/alerts/rules/uptime/types';
 
@@ -63,13 +64,13 @@ export function AssertionSuggestionCard({
   const confidencePercent = Math.round(suggestion.confidence * 100);
 
   return (
-    <Surface variant="overlay" elevation="medium" padding="md">
-      <Flex gap="md" justify="between">
+    <Surface variant="overlay" elevation="medium" padding="md" height="74px">
+      <Flex gap="md" justify="between" height="100%">
         <Stack gap="sm" flex={1} minWidth={0} justify="around">
           <Text bold>{getAssertionLabel()}</Text>
           <Text size="sm">{suggestion.explanation}</Text>
         </Stack>
-        <Stack gap="sm" align="end" flexShrink={0} justify="around">
+        <Stack gap="sm" align="end" flexShrink={0} justify="between">
           <Tooltip
             title={t('Likelihood this assertion remains stable across repeated checks.')}
           >
@@ -80,11 +81,23 @@ export function AssertionSuggestionCard({
               {tct('[percent]% confidence', {percent: confidencePercent})}
             </Badge>
           </Tooltip>
-          <Button size="xs" onClick={onApply}>
-            {t('Apply')}
-          </Button>
+          <Flex flexGrow={1} align="center">
+            <Button size="xs" onClick={onApply}>
+              {t('Apply')}
+            </Button>
+          </Flex>
         </Stack>
       </Flex>
     </Surface>
+  );
+}
+
+export function AssertionSuggestionCardPlaceholder() {
+  return (
+    <Stack gap="md">
+      {Array.from({length: 6}).map((_, i) => (
+        <Placeholder key={i} height="74px" />
+      ))}
+    </Stack>
   );
 }
