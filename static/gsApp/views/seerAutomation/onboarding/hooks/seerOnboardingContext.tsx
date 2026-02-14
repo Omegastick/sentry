@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react';
 import * as Sentry from '@sentry/react';
+import uniqBy from 'lodash/uniqBy';
 
 import {useOrganizationRepositoriesWithSettings} from 'sentry/components/events/autofix/preferences/hooks/useOrganizationRepositories';
 import type {
@@ -85,8 +86,13 @@ export function SeerOnboardingProvider({children}: {children: React.ReactNode}) 
   // Track if we've initialized the map to avoid overwriting user changes
   const hasInitializedCodeReviewMap = useRef(false);
 
-  const {data: repositories, isFetching: isRepositoriesFetching} =
+  const {data: repositoryData, isFetching: isRepositoriesFetching} =
     useOrganizationRepositoriesWithSettings();
+  const repositories = useMemo(
+    () => uniqBy(repositoryData?.pages.flatMap(result => result[0]) ?? [], 'id'),
+    [repositoryData?.pages]
+  );
+
   const {data: installationData, isPending: isInstallationPending} =
     useIntegrationInstallation('github');
   const {provider, isPending: isProviderPending} = useIntegrationProvider('github');

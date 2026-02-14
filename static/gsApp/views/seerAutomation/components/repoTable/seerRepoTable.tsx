@@ -1,5 +1,6 @@
 import {useMemo, useState} from 'react';
 import styled from '@emotion/styled';
+import uniqBy from 'lodash/uniqBy';
 import {debounce, parseAsString, useQueryState} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -29,18 +30,18 @@ import {getRepositoryWithSettingsQueryKey} from 'getsentry/views/seerAutomation/
 export default function SeerRepoTable() {
   const queryClient = useQueryClient();
   const organization = useOrganization();
-  const {
-    data: repositoriesWithSettings,
-    error,
-    isFetching,
-  } = useOrganizationRepositoriesWithSettings();
+  const {data, isPending, hasNextPage, error} = useOrganizationRepositoriesWithSettings();
+  const isLoading = isPending || hasNextPage;
+
+  const repositories = useMemo(
+    () => uniqBy(data?.pages.flatMap(result => result[0]) ?? [], 'id'),
+    [data?.pages]
+  );
 
   const supportedRepositories = useMemo(
     () =>
-      repositoriesWithSettings.filter(repository =>
-        isSupportedAutofixProvider(repository.provider)
-      ),
-    [repositoriesWithSettings]
+      repositories.filter(repository => isSupportedAutofixProvider(repository.provider)),
+    [repositories]
   );
 
   const [mutationData, setMutations] = useState<Record<string, RepositoryWithSettings>>(
@@ -113,11 +114,12 @@ export default function SeerRepoTable() {
     return sortedRepositories;
   }, [sortedRepositories, searchTerm]);
 
-  if (isFetching) {
+  if (isPending) {
     return (
       <RepoTable
         mutateRepositorySettings={mutateRepositorySettings}
         onSortClick={setSort}
+        isLoading={isLoading}
         repositories={filteredRepositories}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
@@ -135,6 +137,7 @@ export default function SeerRepoTable() {
       <RepoTable
         mutateRepositorySettings={mutateRepositorySettings}
         onSortClick={setSort}
+        isLoading={isLoading}
         repositories={filteredRepositories}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
@@ -156,6 +159,7 @@ export default function SeerRepoTable() {
       <RepoTable
         mutateRepositorySettings={mutateRepositorySettings}
         onSortClick={setSort}
+        isLoading={isLoading}
         repositories={filteredRepositories}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
@@ -186,6 +190,7 @@ export default function SeerRepoTable() {
 
 function RepoTable({
   children,
+  isLoading,
   mutateRepositorySettings,
   onSortClick,
   repositories,
@@ -194,6 +199,7 @@ function RepoTable({
   sort,
 }: {
   children: React.ReactNode;
+  isLoading: boolean;
   mutateRepositorySettings: ReturnType<typeof useBulkUpdateRepositorySettings>['mutate'];
   onSortClick: (sort: Sort) => void;
   repositories: RepositoryWithSettings[];
@@ -204,13 +210,18 @@ function RepoTable({
   const organization = useOrganization();
   return (
     <Stack gap="lg">
-      <Grid minWidth="0" gap="md" columns="1fr max-content">
+      <Grid
+        minWidth="0"
+        gap="md"
+        columns={isLoading ? '1fr max-content max-content' : '1fr max-content'}
+      >
         <InputGroup>
           <InputGroup.LeadingItems disablePointerEvents>
             <IconSearch />
           </InputGroup.LeadingItems>
           <InputGroup.Input
             size="md"
+            disabled={isLoading}
             placeholder={t('Search')}
             value={searchTerm ?? ''}
             onChange={e =>
@@ -218,6 +229,9 @@ function RepoTable({
             }
           />
         </InputGroup>
+
+        {isLoading ? <LoadingIndicator mini /> : null}
+
         <LinkButton
           priority="primary"
           icon={<IconAdd />}
@@ -236,10 +250,22 @@ function RepoTable({
         <SeerRepoTableHeader
           mutateRepositorySettings={mutateRepositorySettings}
           onSortClick={onSortClick}
+          isLoading={isLoading}
           repositories={repositories}
           sort={sort}
         />
         {children}
+        {isLoading ? (
+          <SimpleTable.Row key="loading-row">
+            <SimpleTable.RowCell
+              align="center"
+              justify="center"
+              style={{gridColumn: '1 / -1'}}
+            >
+              <LoadingIndicator mini />
+            </SimpleTable.RowCell>
+          </SimpleTable.Row>
+        ) : null}
       </SimpleTableWithColumns>
     </Stack>
   );

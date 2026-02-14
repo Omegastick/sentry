@@ -268,8 +268,8 @@ function parsePageParam(dir: 'previous' | 'next') {
  * See https://tanstack.com/query/v4/docs/overview for docs on React Query.
  */
 export function useInfiniteApiQuery<TResponseData>({
-  queryKey,
   enabled,
+  queryKey,
   staleTime,
 }: {
   queryKey: InfiniteApiQueryKey;
@@ -278,7 +278,7 @@ export function useInfiniteApiQuery<TResponseData>({
 }) {
   return useInfiniteQuery({
     queryKey,
-    queryFn: ({
+    queryFn: async ({
       pageParam,
       queryKey: [, url, endpointOptions],
     }): Promise<ApiResult<TResponseData>> => {

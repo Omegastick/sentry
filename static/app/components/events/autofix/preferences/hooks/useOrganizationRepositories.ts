@@ -3,13 +3,20 @@ import {useCallback, useEffect, useMemo, useRef} from 'react';
 import type {Repository, RepositoryWithSettings} from 'sentry/types/integrations';
 import getApiUrl from 'sentry/utils/api/getApiUrl';
 import useFetchSequentialPages from 'sentry/utils/api/useFetchSequentialPages';
-import type {ApiQueryKey} from 'sentry/utils/queryClient';
+import {
+  useInfiniteApiQuery,
+  type ApiQueryKey,
+  type InfiniteApiQueryKey,
+} from 'sentry/utils/queryClient';
 import useOrganization from 'sentry/utils/useOrganization';
 
 interface Props {
   query?: Record<string, string>;
 }
 
+/**
+ * @deprecated Use useOrganizationRepositoriesWithSettings instead.
+ */
 export function useOrganizationRepositories<T extends Repository = Repository>(
   {query = {}} = {} as Props
 ) {
@@ -59,9 +66,33 @@ export function useOrganizationRepositories<T extends Repository = Repository>(
   );
 }
 
-// TODO(ryan953): express this in typescript instead of having the extra function
 export function useOrganizationRepositoriesWithSettings() {
-  return useOrganizationRepositories<RepositoryWithSettings>({
-    query: {expand: 'settings'},
+  const organization = useOrganization();
+
+  const queryKey = useMemo(
+    () =>
+      [
+        'infinite',
+        getApiUrl('/organizations/$organizationIdOrSlug/repos/', {
+          path: {
+            organizationIdOrSlug: organization.slug,
+          },
+        }),
+        {query: {expand: 'settings', per_page: 100}},
+      ] satisfies InfiniteApiQueryKey,
+    [organization.slug]
+  );
+  const queryResult = useInfiniteApiQuery<RepositoryWithSettings[]>({
+    queryKey,
   });
+  const {fetchNextPage, hasNextPage, isFetchingNextPage} = queryResult;
+
+  // Auto-fetch each page, one at a time
+  useEffect(() => {
+    if (!isFetchingNextPage && hasNextPage) {
+      fetchNextPage();
+    }
+  }, [hasNextPage, fetchNextPage, isFetchingNextPage]);
+
+  return queryResult;
 }
