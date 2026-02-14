@@ -64,7 +64,7 @@ export function AssertionSuggestionCard({
   const confidencePercent = Math.round(suggestion.confidence * 100);
 
   return (
-    <Surface variant="overlay" elevation="medium" padding="md" height="74px">
+    <Surface variant="overlay" elevation="medium" padding="md" minHeight="74px">
       <Flex gap="md" justify="between" height="100%">
         <Stack gap="sm" flex={1} minWidth={0} justify="around">
           <Text bold>{getAssertionLabel()}</Text>
