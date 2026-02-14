@@ -1,27 +1,22 @@
 import {useCallback, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
 import styled from '@emotion/styled';
-import {AnimatePresence} from 'framer-motion';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Badge} from '@sentry/scraps/badge';
 import {Button, type ButtonProps} from '@sentry/scraps/button';
 import {Flex, Stack, Surface} from '@sentry/scraps/layout';
-import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {addErrorMessage} from 'sentry/actionCreators/indicator';
-import {DrawerBody} from 'sentry/components/globalDrawer/components';
+import useDrawer from 'sentry/components/globalDrawer';
+import {DrawerBody, DrawerHeader} from 'sentry/components/globalDrawer/components';
 import Placeholder from 'sentry/components/placeholder';
-import {IconClose, IconSeer} from 'sentry/icons';
+import {IconSeer} from 'sentry/icons';
 import {t, tct} from 'sentry/locale';
-import {space} from 'sentry/styles/space';
 import {uniqueId} from 'sentry/utils/guid';
 import {fetchMutation, useMutation} from 'sentry/utils/queryClient';
 import type RequestError from 'sentry/utils/requestError/requestError';
-import {useHotkeys} from 'sentry/utils/useHotkeys';
-import useOnClickOutside from 'sentry/utils/useOnClickOutside';
 import useOrganization from 'sentry/utils/useOrganization';
 import type {
   AndOp,
@@ -85,7 +80,7 @@ function getConfidenceBadgeVariant(confidence: number): 'success' | 'warning' | 
 
 /**
  * Button component that generates AI-powered assertion suggestions using Seer.
- * Opens a side panel displaying suggestions that can be applied to the form.
+ * Opens a drawer displaying suggestions that can be applied to the form.
  */
 export function AssertionSuggestionsButton({
   getFormData,
@@ -94,60 +89,13 @@ export function AssertionSuggestionsButton({
   size,
 }: AssertionSuggestionsButtonProps) {
   const organization = useOrganization();
+  const {openDrawer, isDrawerOpen, closeDrawer} = useDrawer();
   const [suggestions, setSuggestions] = useState<AssertionSuggestion[] | null>(null);
-  const [isPanelOpen, setIsPanelOpen] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
 
   // Use a ref to track the latest assertion value, since form model changes
   // may not trigger a re-render of this component.
   const currentAssertionRef = useRef(currentAssertion);
   currentAssertionRef.current = currentAssertion;
-
-  const closePanel = useCallback(() => setIsPanelOpen(false), []);
-
-  // Click outside to dismiss
-  useOnClickOutside(panelRef, () => {
-    if (isPanelOpen) {
-      closePanel();
-    }
-  });
-
-  // Escape to dismiss
-  useHotkeys([
-    {
-      match: 'Escape',
-      callback: () => {
-        if (isPanelOpen) {
-          closePanel();
-        }
-      },
-    },
-  ]);
-
-  const {mutate: generateSuggestions, isPending} = useMutation<
-    AssertionSuggestionsResponse,
-    RequestError,
-    PreviewCheckPayload
-  >({
-    mutationFn: (payload: PreviewCheckPayload) =>
-      fetchMutation<AssertionSuggestionsResponse>({
-        url: `/organizations/${organization.slug}/uptime-assertion-suggestions/`,
-        method: 'POST',
-        data: {...payload},
-      }),
-    onSuccess: response => {
-      const {suggestions: responseSuggestions} = response;
-      if (responseSuggestions && responseSuggestions.length > 0) {
-        setSuggestions(responseSuggestions);
-      } else {
-        setIsPanelOpen(false);
-      }
-    },
-    onError: () => {
-      addErrorMessage(t('Failed to generate assertion suggestions'));
-      setIsPanelOpen(false);
-    },
-  });
 
   const handleApplySuggestion = useCallback(
     (suggestion: AssertionSuggestion) => {
@@ -176,19 +124,59 @@ export function AssertionSuggestionsButton({
     [onApplySuggestion]
   );
 
+  const {mutate: generateSuggestions, isPending} = useMutation<
+    AssertionSuggestionsResponse,
+    RequestError,
+    PreviewCheckPayload
+  >({
+    mutationFn: (payload: PreviewCheckPayload) =>
+      fetchMutation<AssertionSuggestionsResponse>({
+        url: `/organizations/${organization.slug}/uptime-assertion-suggestions/`,
+        method: 'POST',
+        data: {...payload},
+      }),
+    onSuccess: response => {
+      const {suggestions: responseSuggestions} = response;
+      if (responseSuggestions && responseSuggestions.length > 0) {
+        setSuggestions(responseSuggestions);
+      } else {
+        closeDrawer();
+      }
+    },
+    onError: () => {
+      addErrorMessage(t('Failed to generate assertion suggestions'));
+      closeDrawer();
+    },
+  });
+
+  const openSuggestionsDrawer = useCallback(
+    (currentSuggestions: AssertionSuggestion[] | null) => {
+      openDrawer(
+        () => (
+          <SuggestionsDrawerContent
+            suggestions={currentSuggestions}
+            isPending={isPending}
+            onApply={handleApplySuggestion}
+          />
+        ),
+        {ariaLabel: t('AI Assertion Suggestions')}
+      );
+    },
+    [openDrawer, isPending, handleApplySuggestion]
+  );
+
   const handleClick = useCallback(() => {
     if (suggestions && suggestions.length > 0) {
-      setIsPanelOpen(true);
+      openSuggestionsDrawer(suggestions);
     } else {
-      setIsPanelOpen(true);
       const formData = getFormData();
 
       if (!formData.url) {
         addErrorMessage(t('Please enter a URL first'));
-        setIsPanelOpen(false);
         return;
       }
 
+      openSuggestionsDrawer(null);
       generateSuggestions({
         url: formData.url,
         timeoutMs: formData.timeoutMs,
@@ -197,87 +185,71 @@ export function AssertionSuggestionsButton({
         body: formData.body,
       });
     }
-  }, [suggestions, getFormData, generateSuggestions]);
+  }, [suggestions, getFormData, generateSuggestions, openSuggestionsDrawer]);
 
   return (
+    <Button
+      onClick={handleClick}
+      busy={isPending}
+      disabled={isPending || isDrawerOpen}
+      size={size}
+      icon={<IconSeer />}
+      aria-label={t('Use AI to suggest assertions based on response')}
+    >
+      {t('Suggest Assertions')}
+    </Button>
+  );
+}
+
+interface SuggestionsDrawerContentProps {
+  isPending: boolean;
+  onApply: (suggestion: AssertionSuggestion) => void;
+  suggestions: AssertionSuggestion[] | null;
+}
+
+function SuggestionsDrawerContent({
+  suggestions,
+  isPending,
+  onApply,
+}: SuggestionsDrawerContentProps) {
+  return (
     <div>
-      <Button
-        onClick={handleClick}
-        busy={isPending}
-        disabled={isPending}
-        size={size}
-        icon={<IconSeer />}
-        aria-label={t('Use AI to suggest assertions based on response')}
-      >
-        {t('Suggest Assertions')}
-      </Button>
-      {createPortal(
-        <AnimatePresence>
-          {isPanelOpen && (
-            <StyledSlideOverPanel
-              ref={panelRef}
-              position="right"
-              ariaLabel={t('AI Assertion Suggestions')}
-            >
-              {({isOpening}) =>
-                isOpening ? null : (
-                  <PanelContent>
-                    <DrawerHeaderStyled>
-                      <Button
-                        priority="transparent"
-                        size="xs"
-                        aria-label={t('Close Drawer')}
-                        icon={<IconClose />}
-                        onClick={closePanel}
-                      >
-                        {t('Close')}
-                      </Button>
-                      <DrawerHeaderBar />
-                      <Flex gap="sm" align="center">
-                        <IconSeer />
-                        <Heading as="h3">{t('AI Assertion Suggestions')}</Heading>
-                      </Flex>
-                    </DrawerHeaderStyled>
+      <DrawerHeader>
+        <Flex gap="sm" align="center">
+          <IconSeer />
+          <Heading as="h3">{t('AI Assertion Suggestions')}</Heading>
+        </Flex>
+      </DrawerHeader>
 
-                    <ScrollableDrawerBody>
-                      <Alert.Container>
-                        <Alert variant="info">
-                          {t(
-                            'These suggestions are generated by AI based on the HTTP response. Review each suggestion before applying.'
-                          )}
-                        </Alert>
-                      </Alert.Container>
+      <ScrollableDrawerBody>
+        <Alert.Container>
+          <Alert variant="info">
+            {t(
+              'These suggestions are generated by AI based on the HTTP response. Review each suggestion before applying.'
+            )}
+          </Alert>
+        </Alert.Container>
 
-                      {isPending && (
-                        <Stack gap="md">
-                          {[1, 2, 3].map(i => (
-                            <Placeholder key={i} height="80px" />
-                          ))}
-                        </Stack>
-                      )}
+        {isPending && (
+          <Stack gap="md">
+            {[1, 2, 3].map(i => (
+              <Placeholder key={i} height="80px" />
+            ))}
+          </Stack>
+        )}
 
-                      {suggestions && suggestions.length > 0 && (
-                        <Stack gap="lg">
-                          <Stack gap="md">
-                            {suggestions.map((suggestion, index) => (
-                              <SuggestionCard
-                                key={index}
-                                suggestion={suggestion}
-                                onApply={() => handleApplySuggestion(suggestion)}
-                              />
-                            ))}
-                          </Stack>
-                        </Stack>
-                      )}
-                    </ScrollableDrawerBody>
-                  </PanelContent>
-                )
-              }
-            </StyledSlideOverPanel>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
+        {suggestions && suggestions.length > 0 && (
+          <Stack gap="md">
+            {suggestions.map((suggestion, index) => (
+              <SuggestionCard
+                key={index}
+                suggestion={suggestion}
+                onApply={() => onApply(suggestion)}
+              />
+            ))}
+          </Stack>
+        )}
+      </ScrollableDrawerBody>
     </div>
   );
 }
@@ -350,41 +322,6 @@ function SuggestionCard({suggestion, onApply}: SuggestionCardProps) {
     </Surface>
   );
 }
-
-const StyledSlideOverPanel = styled(SlideOverPanel)`
-  box-shadow: 0 0 0 1px ${p => p.theme.dropShadowHeavy};
-  border-left: 1px solid ${p => p.theme.tokens.border.primary};
-`;
-
-const PanelContent = styled('div')`
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-`;
-
-// Matches DrawerHeader from globalDrawer/components.tsx
-// (can't use DrawerHeader directly — requires DrawerContentContext)
-const DrawerHeaderStyled = styled('header')`
-  position: sticky;
-  top: 0;
-  z-index: ${p => p.theme.zIndex.drawer + 1};
-  background: ${p => p.theme.tokens.background.primary};
-  justify-content: flex-start;
-  display: flex;
-  flex-shrink: 0;
-  padding: ${space(1.5)};
-  /* eslint-disable-next-line @sentry/scraps/use-semantic-token */
-  box-shadow: ${p => p.theme.tokens.border.primary} 0 1px;
-  padding-left: ${space(2)};
-  padding-top: ${space(0.75)};
-  padding-bottom: ${space(0.75)};
-`;
-
-const DrawerHeaderBar = styled('div')`
-  margin: 0 ${space(2)};
-  margin-left: ${space(1)};
-  border-right: 1px solid ${p => p.theme.tokens.border.primary};
-`;
 
 const ScrollableDrawerBody = styled(DrawerBody)`
   flex: 1;
