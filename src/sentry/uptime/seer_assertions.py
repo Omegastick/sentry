@@ -211,9 +211,13 @@ def suggestion_to_assertion_json(suggestion: SuggestedAssertion) -> dict[str, An
     cmp = suggestion.comparison if suggestion.comparison in valid_comparisons else "equals"
 
     if suggestion.assertion_type == "status_code":
+        try:
+            int_value = int(suggestion.expected_value)
+        except (ValueError, TypeError):
+            int_value = 200
         return {
             "op": "status_code_check",
-            "value": int(suggestion.expected_value),
+            "value": int_value,
             "operator": {"cmp": cmp},
         }
     elif suggestion.assertion_type == "json_path":

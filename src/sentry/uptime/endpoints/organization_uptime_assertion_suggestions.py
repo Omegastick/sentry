@@ -112,7 +112,8 @@ class OrganizationUptimeAssertionSuggestionsEndpoint(OrganizationEndpoint):
 
         # Get region config
         region = get_region_config(check_config["active_regions"][0])
-        assert region is not None
+        if region is None:
+            return self.respond({"detail": "No uptime region configured"}, status=400)
 
         # Run the preview check
         result = checker_api.invoke_checker_preview(assertions_enabled, check_config, region)
@@ -130,24 +131,21 @@ class OrganizationUptimeAssertionSuggestionsEndpoint(OrganizationEndpoint):
         preview_result = result.json()
 
         # Generate suggestions using Seer
-        seer_error = None
         try:
             suggestions, debug_info = generate_assertion_suggestions(
                 organization, request.user, preview_result
             )
             if debug_info:
-                seer_error = debug_info
-        except Exception as e:
+                logger.error("Seer suggestion generation issue: %s", debug_info)
+        except Exception:
             logger.exception("Error generating assertion suggestions")
             suggestions = None
-            seer_error = f"Exception: {e}"
 
         # Build response
         response_data = {
             "preview_result": preview_result,
             "suggestions": None,
             "suggested_assertion": None,
-            "seer_error": seer_error,
         }
 
         if suggestions and suggestions.suggestions:
