@@ -27,31 +27,6 @@ import type {
   PreviewCheckPayload,
 } from 'sentry/views/alerts/rules/uptime/types';
 
-interface AssertionSuggestionsButtonProps {
-  /**
-   * Current assertion value from the form
-   */
-  currentAssertion: Assertion | null;
-  /**
-   * Callback to get the current form data for the test request.
-   */
-  getFormData: () => {
-    body: string | null;
-    headers: Array<[string, string]>;
-    method: string;
-    timeoutMs: number;
-    url: string | undefined;
-  };
-  /**
-   * Callback when user applies a suggestion
-   */
-  onApplySuggestion: (updatedAssertion: Assertion) => void;
-  /**
-   * Button size
-   */
-  size?: ButtonProps['size'];
-}
-
 /**
  * Adds an `id` field to an assertion Op for the frontend
  */
@@ -78,6 +53,70 @@ function getConfidenceBadgeVariant(confidence: number): 'success' | 'warning' | 
   return 'danger';
 }
 
+// ---------------------------------------------------------------------------
+// Module-level ref to pass context from button → drawer content.
+// The drawer content component reads from this on mount rather than
+// receiving props (which would be stale due to openDrawer's closure).
+// ---------------------------------------------------------------------------
+const drawerContext: {
+  onApply: ((suggestion: AssertionSuggestion) => void) | null;
+  payload: PreviewCheckPayload | null;
+} = {
+  payload: null,
+  onApply: null,
+};
+
+// ---------------------------------------------------------------------------
+// Hook: useAssertionSuggestionsDrawer
+// ---------------------------------------------------------------------------
+
+function useAssertionSuggestionsDrawer() {
+  const {openDrawer} = useDrawer();
+
+  return useCallback(
+    (
+      payload: PreviewCheckPayload,
+      onApply: (suggestion: AssertionSuggestion) => void
+    ) => {
+      drawerContext.payload = payload;
+      drawerContext.onApply = onApply;
+      openDrawer(() => <SuggestionsDrawerContent />, {
+        ariaLabel: t('AI Assertion Suggestions'),
+      });
+    },
+    [openDrawer]
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Button component
+// ---------------------------------------------------------------------------
+
+interface AssertionSuggestionsButtonProps {
+  /**
+   * Current assertion value from the form
+   */
+  currentAssertion: Assertion | null;
+  /**
+   * Callback to get the current form data for the test request.
+   */
+  getFormData: () => {
+    body: string | null;
+    headers: Array<[string, string]>;
+    method: string;
+    timeoutMs: number;
+    url: string | undefined;
+  };
+  /**
+   * Callback when user applies a suggestion
+   */
+  onApplySuggestion: (updatedAssertion: Assertion) => void;
+  /**
+   * Button size
+   */
+  size?: ButtonProps['size'];
+}
+
 /**
  * Button component that generates AI-powered assertion suggestions using Seer.
  * Opens a drawer displaying suggestions that can be applied to the form.
@@ -88,7 +127,8 @@ export function AssertionSuggestionsButton({
   onApplySuggestion,
   size,
 }: AssertionSuggestionsButtonProps) {
-  const {openDrawer, isDrawerOpen} = useDrawer();
+  const {isDrawerOpen} = useDrawer();
+  const openSuggestionsDrawer = useAssertionSuggestionsDrawer();
 
   // Use a ref to track the latest assertion value, since form model changes
   // may not trigger a re-render of this component.
@@ -130,22 +170,17 @@ export function AssertionSuggestionsButton({
       return;
     }
 
-    openDrawer(
-      () => (
-        <SuggestionsDrawerContent
-          payload={{
-            url: formData.url!,
-            timeoutMs: formData.timeoutMs,
-            method: formData.method,
-            headers: formData.headers,
-            body: formData.body,
-          }}
-          onApply={handleApplySuggestion}
-        />
-      ),
-      {ariaLabel: t('AI Assertion Suggestions')}
+    openSuggestionsDrawer(
+      {
+        url: formData.url,
+        timeoutMs: formData.timeoutMs,
+        method: formData.method,
+        headers: formData.headers,
+        body: formData.body,
+      },
+      handleApplySuggestion
     );
-  }, [getFormData, openDrawer, handleApplySuggestion]);
+  }, [getFormData, openSuggestionsDrawer, handleApplySuggestion]);
 
   return (
     <Button
@@ -160,19 +195,26 @@ export function AssertionSuggestionsButton({
   );
 }
 
-interface SuggestionsDrawerContentProps {
-  onApply: (suggestion: AssertionSuggestion) => void;
-  payload: PreviewCheckPayload;
-}
+// ---------------------------------------------------------------------------
+// Drawer content (self-contained — no props, reads from drawerContext)
+// ---------------------------------------------------------------------------
 
 /**
  * Drawer content that owns its own data fetching lifecycle.
  * Rendered inside GlobalDrawer's context so DrawerHeader/DrawerBody
  * work correctly and state updates cause re-renders.
+ *
+ * Reads initial payload and callback from the module-level drawerContext,
+ * following the same pattern as feedbackOnboarding/sidebar.tsx where
+ * DrawerContent receives no props and reads from stores/hooks.
  */
-function SuggestionsDrawerContent({payload, onApply}: SuggestionsDrawerContentProps) {
+function SuggestionsDrawerContent() {
   const organization = useOrganization();
   const {closeDrawer} = useDrawer();
+
+  // Read from module-level context once on mount
+  const payloadRef = useRef(drawerContext.payload!);
+  const onApplyRef = useRef(drawerContext.onApply!);
 
   const {mutate, data, isPending, isIdle} = useMutation<
     AssertionSuggestionsResponse,
@@ -201,9 +243,9 @@ function SuggestionsDrawerContent({payload, onApply}: SuggestionsDrawerContentPr
   useEffect(() => {
     if (!hasFired.current) {
       hasFired.current = true;
-      mutate(payload);
+      mutate(payloadRef.current);
     }
-  }, [mutate, payload]);
+  }, [mutate]);
 
   const suggestions = data?.suggestions ?? null;
   const isLoading = isIdle || isPending;
@@ -240,7 +282,7 @@ function SuggestionsDrawerContent({payload, onApply}: SuggestionsDrawerContentPr
               <SuggestionCard
                 key={index}
                 suggestion={suggestion}
-                onApply={() => onApply(suggestion)}
+                onApply={() => onApplyRef.current(suggestion)}
               />
             ))}
           </Stack>
@@ -249,6 +291,10 @@ function SuggestionsDrawerContent({payload, onApply}: SuggestionsDrawerContentPr
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Suggestion card
+// ---------------------------------------------------------------------------
 
 interface SuggestionCardProps {
   onApply: () => void;
