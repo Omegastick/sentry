@@ -92,9 +92,9 @@ export function AssertionSuggestionsButton({
   );
 
   const handleClick = useCallback(() => {
-    const formData = getFormData();
+    const {url, timeoutMs, method, headers, body} = getFormData();
 
-    if (!formData.url) {
+    if (!url) {
       addErrorMessage(t('Please enter a URL first'));
       return;
     }
@@ -102,13 +102,7 @@ export function AssertionSuggestionsButton({
     openDrawer(
       () => (
         <AssertionSuggestionsDrawerContent
-          payload={{
-            url: formData.url,
-            timeoutMs: formData.timeoutMs,
-            method: formData.method,
-            headers: formData.headers,
-            body: formData.body,
-          }}
+          payload={{url, timeoutMs, method, headers, body}}
           onApply={handleApplySuggestion}
         />
       ),
