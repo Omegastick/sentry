@@ -11,7 +11,6 @@ from rest_framework.request import Request
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationEventPermission
 from sentry.auth.staff import is_active_staff
 from sentry.constants import ObjectStatus
-from sentry.models.project import Project
 from sentry.preprod.authentication import LaunchpadRpcSignatureAuthentication
 from sentry.preprod.models import PreprodArtifact
 
@@ -57,11 +56,12 @@ class PreprodArtifactEndpoint(OrganizationEndpoint):
         )
 
         args, kwargs = super().convert_args(request, *args, **kwargs)
-        organization = kwargs.pop("organization")
 
         head_artifact_id = kwargs.get("head_artifact_id")
         if head_artifact_id is None:
             return args, kwargs
+
+        organization = kwargs.pop("organization")
 
         try:
             head_artifact = PreprodArtifact.objects.select_related(
@@ -99,15 +99,10 @@ class PreprodArtifactEndpoint(OrganizationEndpoint):
         # If project_id_or_slug is provided, validate it matches the artifact's project
         if project_id_or_slug is not None:
             try:
-                requested_project = Project.objects.get(
-                    organization_id=organization.id,
-                    slug__id_or_slug=project_id_or_slug,
-                    status=ObjectStatus.ACTIVE,
-                )
-            except Project.DoesNotExist:
-                raise HeadPreprodArtifactResourceDoesNotExist
-
-            if requested_project.id != project.id:
+                id_match = int(project_id_or_slug) == project.id
+            except (ValueError, TypeError):
+                id_match = False
+            if not id_match and project.slug != project_id_or_slug:
                 raise HeadPreprodArtifactResourceDoesNotExist
 
         kwargs["head_artifact"] = head_artifact
